@@ -1,9 +1,10 @@
 import { VIDEOS, SHOW_PRICE, FEATURED } from './videos.js';
+import * as fx from './fx.js';
 
 const $ = id => document.getElementById(id);
 const video = $('video'), player = $('player'), stage = $('stage');
-const phone = matchMedia('(max-width:860px)');
-const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const phone = matchMedia('(max-width:860px),(max-height:500px)');
+const calm = fx.calm;
 const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 const src = v => `videos/zoiki-${v.file}.mp4`;
@@ -14,6 +15,9 @@ const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(
 const secs = v => `${Math.round(v.seconds)} שניות`;
 const icon = (el, name) => el.querySelector('use').setAttribute('href', `#i-${name}`);
 
+/* On iPhone the share sheet is the only way into Photos, so saving goes through it */
+const toPhotos = isIOS && !!navigator.canShare?.({ files: [new File([''], 'a.mp4', { type: 'video/mp4' })] });
+let bundle = null;               // all the files, fetched and waiting for the second tap
 let filter = 'all', sort = 'n', shown = [], current = VIDEOS[0], wantSound = false;
 
 /* ---------- list ---------- */
@@ -26,7 +30,7 @@ const sorters = {
 
 function renderList() {
   shown = VIDEOS.filter(v => filter === 'all' || v.duo === (filter === 'duo')).sort(sorters[sort]);
-  $('grid').replaceChildren(...shown.map((v, i) => {
+  fx.deal($('grid'), () => $('grid').replaceChildren(...shown.map((v, i) => {
     const li = document.createElement('li');
     li.className = 'card';
     li.dataset.id = v.id;
@@ -38,8 +42,9 @@ function renderList() {
     li.querySelector('.get').onclick = e => save(e, v);
     preview(link, v);
     return li;
-  }));
-  $('zip').lastElementChild.textContent = `${phone.matches ? 'הורדת הכול' : `הורדת ${shown.length} הסרטונים`} (${mb(shown.reduce((s, v) => s + v.bytes, 0))})`;
+  })));
+  bundle = null;
+  $('zip').lastElementChild.textContent = `${phone.matches ? (toPhotos ? 'שמירת הכול' : 'הורדת הכול') : `הורדת ${shown.length} הסרטונים`} (${mb(shown.reduce((s, v) => s + v.bytes, 0))})`;
   mark();
 }
 
@@ -64,11 +69,13 @@ function preview(link, v) {
 }
 
 /* ---------- player ---------- */
-function show(v, play = true) {
+function show(v, play = true, dir = 0, from = 0) {
+  if (dir) return fx.turn(dir, () => show(v, play), from);
   current = v;
+  video.style.backgroundImage = `url(${poster(v)})`;
   video.poster = poster(v);
   video.src = src(v);
-  $('title').textContent = v.title;
+  fx.flipTitle($('title'), v.title);
   $('text').textContent = v.text;
   $('len').textContent = secs(v);
   $('price').textContent = `${v.credits} קרדיטים, כ-${v.usd.toFixed(2)}$`;
@@ -77,7 +84,7 @@ function show(v, play = true) {
   $('by').href = `https://www.instagram.com/reel/${v.reel}/`;
   $('download').href = src(v);
   $('download').download = fileName(v);
-  $('download').lastElementChild.textContent = `הורדה (${mb(v.bytes)})`;
+  $('download').lastElementChild.textContent = `${toPhotos ? 'שמירה' : 'הורדה'} (${mb(v.bytes)})`;
   $('seek').value = 0; $('seek').style.setProperty('--p', '0%'); $('time').textContent = clock(v.seconds);
   mark();
   if (play) start();
@@ -93,32 +100,40 @@ async function start() {
   }
 }
 
-function open(v) {
+function open(v, dir = Math.sign(shown.indexOf(v) - shown.indexOf(current)), from = 0) {
   const wasOpen = document.body.classList.contains('watching');
   if (phone.matches && !wasOpen) {
     document.body.classList.add('watching');
     for (const el of outside) el.inert = true;
     history.pushState({ watching: true }, '', `#${v.id}`);
   } else history.replaceState(history.state, '', `#${v.id}`);
-  show(v);
-  if (phone.matches && !wasOpen) $('close').focus({ preventScroll: true });
+  const opening = phone.matches && !wasOpen;
+  show(v, true, opening ? 0 : dir, from);
+  if (opening) fx.grow(stage, cardOf(v));
+  if (opening) $('close').focus({ focusVisible: false, preventScroll: true });
 }
 
+let closing = false;
+const cardOf = v => document.querySelector(`[data-id="${v.id}"]`);
 const outside = [document.querySelector('header'), $('list'), document.querySelector('footer')];
 function shut() {
   if (!document.body.classList.contains('watching')) return;
-  document.body.classList.remove('watching');
-  for (const el of outside) el.inert = false;
+  if (closing) return;
+  closing = true;
   video.pause();
-  mark();
-  document.querySelector(`[data-id="${current.id}"] a`)?.focus();
+  for (const el of outside) el.inert = false;
+  cardOf(current)?.scrollIntoView({ block: 'nearest' });
+  fx.shrink(stage, cardOf(current), () => {
+    closing = false;
+    document.body.classList.remove('watching');
+    mark();
+    cardOf(current)?.firstElementChild.focus({ preventScroll: true });
+  });
 }
 function leave() { history.state?.watching ? history.back() : (history.replaceState(null, '', location.pathname), shut()); }
 
-function step(d) {
-  const i = shown.indexOf(current);
-  open(shown[(i + d + shown.length) % shown.length]);
-}
+const near = d => shown[(shown.indexOf(current) + d + shown.length) % shown.length];
+const step = (d, from) => open(near(d), d, from);
 
 const toggle = () => video.paused ? start() : video.pause();
 function setSound(on) { wantSound = on; video.muted = !on; }
@@ -148,19 +163,28 @@ $('seek').oninput = e => { if (video.duration) video.currentTime = e.target.valu
 $('pp').onclick = toggle;
 $('mute').onclick = () => setSound(video.muted);
 $('unmute').onclick = () => { setSound(true); if (video.paused) start(); };
-$('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : player.requestFullscreen?.();
+$('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : $('screen').requestFullscreen?.();
 $('close').onclick = leave;
 $('next').onclick = () => step(1);
 $('prev').onclick = () => step(-1);
 $('playall').onclick = () => { wantSound = true; open(shown[0]); };
 
-/* swipe up or down on the phone; a plain tap plays or pauses */
-let y0 = null, swiped = false;
-stage.addEventListener('pointerdown', e => { y0 = e.target.id === 'seek' ? null : e.clientY; swiped = false; });
+/* swipe up or down on the phone: the video follows the finger. A plain tap plays or pauses */
+let y0 = null, swiped = false, deg = 0;
+stage.addEventListener('pointerdown', e => { y0 = e.target.id === 'seek' || !phone.matches ? null : e.clientY; swiped = false; });
+stage.addEventListener('pointermove', e => {
+  if (y0 === null) return;
+  const d = e.clientY - y0;
+  if (Math.abs(d) > 10) { swiped = true; if (!calm) deg = fx.drag(d, poster(near(d < 0 ? 1 : -1))); }
+});
+const drop = () => { y0 = null; deg = 0; setTimeout(() => swiped = false, 50); };
+stage.addEventListener('pointercancel', () => { if (deg) fx.letGo(deg); drop(); });
 stage.addEventListener('pointerup', e => {
-  if (y0 === null || !phone.matches) return;
-  const d = e.clientY - y0; y0 = null;
-  if (Math.abs(d) > 60) { swiped = true; step(d < 0 ? 1 : -1); setTimeout(() => swiped = false, 50); }
+  if (y0 === null) return;
+  const d = e.clientY - y0, from = deg;
+  drop();
+  if (Math.abs(d) > 60) { swiped = true; step(d < 0 ? 1 : -1, from); }
+  else if (from) fx.letGo(from);
 });
 stage.addEventListener('click', e => { if (swiped) { e.stopPropagation(); e.preventDefault(); } }, true);
 $('tap').onclick = toggle;
@@ -199,8 +223,10 @@ function toast(text, stay) {
 /* On iPhone a plain download lands in Files. The share sheet offers "Save Video", which goes to Photos. */
 const ready = new Map();
 async function save(e, v) {
-  if (!isIOS || !navigator.canShare) return;
+  if (!toPhotos) return;
   e.preventDefault();
+  const wasPlaying = !video.paused;
+  video.pause();                  // otherwise it moves on to the next video behind the share sheet
   try {
     if (!ready.has(v.id)) {
       toast('מכין את הקובץ…', true);
@@ -209,13 +235,12 @@ async function save(e, v) {
       ready.set(v.id, new File([await r.blob()], fileName(v), { type: 'video/mp4' }));
     }
     const files = [ready.get(v.id)];
-    if (!navigator.canShare({ files })) { location.href = src(v); return; }
     $('toast').classList.remove('on');
     await navigator.share({ files });
   } catch (err) {
     if (err.name === 'AbortError') return;
-    toast(err.name === 'NotAllowedError' ? 'הקובץ מוכן. לחיצה נוספת על ההורדה תשמור אותו.' : 'ההורדה נכשלה. כדאי לנסות שוב.');
-  }
+    toast(err.name === 'NotAllowedError' ? 'הקובץ מוכן. הקשה נוספת על השמירה, ואז ״שמירת וידאו״.' : 'השמירה נכשלה. כדאי לנסות שוב.');
+  } finally { if (wasPlaying) start(); }
 }
 $('download').onclick = e => save(e, current);
 
@@ -247,27 +272,40 @@ function makeZip(files) {
   return new Blob([...parts, ...central, put(22, [[4, 0x06054b50], [2, 0], [2, 0], [2, files.length], [2, files.length], [4, size], [4, at], [2, 0]])], { type: 'application/zip' });
 }
 $('zip').onclick = async () => {
+  if (bundle) {
+    try { await navigator.share({ files: bundle }); } catch (e) { if (e.name !== 'AbortError') toast('השמירה נכשלה. אפשר לשמור כל סרטון בנפרד.'); }
+    return;
+  }
   const list = [...shown], files = [];
   $('zip').disabled = true;
   try {
     for (const v of list) {
+      fx.progress($('zip'), files.length / list.length);
       toast(`מוריד סרטון ${files.length + 1} מתוך ${list.length}…`, true);
       const r = await fetch(src(v));
       if (!r.ok) throw new Error(r.status);
       files.push({ name: fileName(v), data: new Uint8Array(await r.arrayBuffer()) });
+    }
+    if (toPhotos) {
+      if (list.some((v, i) => v !== shown[i]) || list.length !== shown.length) return;   // the filter changed meanwhile
+      bundle = files.map(f => new File([f.data], f.name, { type: 'video/mp4' }));
+      $('zip').lastElementChild.textContent = `לשמור ${list.length} לגלריה`;
+      toast('הכול מוכן. הקשה נוספת על הכפתור תפתח את השמירה.');
+      return;
     }
     const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(makeZip(files)), download: 'zoiki-videos.zip' });
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
     toast('הקובץ zoiki-videos.zip ירד');
   } catch { toast('ההורדה נעצרה באמצע. כדאי לבדוק את החיבור ולנסות שוב.'); }
-  $('zip').disabled = false;
+  finally { $('zip').disabled = false; fx.progress($('zip'), null); }
 };
 
 /* ---------- start ---------- */
 for (const b of document.querySelectorAll('[data-f]')) b.onclick = () => {
   filter = b.dataset.f;
   for (const x of document.querySelectorAll('[data-f]')) x.setAttribute('aria-pressed', x === b);
+  fx.slidePill(b.parentElement);
   renderList();
 };
 $('sort').onchange = e => { sort = e.target.value; renderList(); };
@@ -277,6 +315,9 @@ const credits = VIDEOS.reduce((s, v) => s + v.credits, 0), usd = VIDEOS.reduce((
 $('total').textContent = `${VIDEOS.length} סרטונים` + (SHOW_PRICE ? `, ${credits} קרדיטים להפקת כולם, כ-${Math.round(usd)}$` : '');
 
 renderList();
+const seg = document.querySelector('.seg');
+fx.slidePill(seg);
+new ResizeObserver(() => fx.slidePill(seg)).observe(seg);
 const linked = VIDEOS.find(v => `#${v.id}` === location.hash);
 if (linked && phone.matches) { history.replaceState(null, '', location.pathname); open(linked); }
 else show(linked || VIDEOS.find(v => v.id === FEATURED), !phone.matches && !calm);
