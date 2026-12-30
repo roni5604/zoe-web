@@ -20,4 +20,5 @@ export const VIDEOS = [
   {"id": "karaoke", "file": "15-carpool-karaoke", "title": "קריוקי באוטו", "text": "הופעה מלאה מאחורי ההגה, וזואי לא מתרשמת.", "seconds": 17.04, "credits": 48, "usd": 2.76, "duo": true, "by": "bella.and.babyspencer", "reel": "DeUjNkJt1jg", "bytes": 4250781},
   {"id": "driving", "file": "16-driving", "title": "זואי נוהגת", "text": "כביש פתוח, משקפי שמש ונהגת של חמישה כוכבים.", "seconds": 14.57, "credits": 30, "usd": 1.73, "duo": false, "by": "thegoldenboy.kanin", "reel": "DfcQRdOgQ5t", "bytes": 10560375},
   {"id": "audition", "file": "17-audition", "title": "זואי באודישן", "text": "חמש מדינות, חמש דרכים ליפול. זואי נבחנת לסרט בכל העולם.", "seconds": 29.04, "credits": 60, "usd": 3.45, "duo": false, "by": "memepostors", "reel": "DeDRB1csT8o", "bytes": 12798260},
+  {"id": "sick-day", "file": "18-sick-day", "title": "זואי חולה", "text": "חלוק, גליל נייר על החגורה ושקית מלאה בטישו. יום מחלה, לא להפריע.", "seconds": 17.83, "credits": 36, "usd": 2.07, "duo": false, "by": "happygoldenskippy.ai", "reel": "DgYvA02TStD", "bytes": 11110746},
 ];
