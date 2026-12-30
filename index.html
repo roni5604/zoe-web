@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>זואיקי: כל הסרטונים של זואי הפוינטרית</title>
+<meta name="description" content="17 סרטונים קצרים של זואי הפוינטרית, לצפייה ולהורדה.">
+<meta name="theme-color" content="#3a2117">
+<meta property="og:type" content="website">
+<meta property="og:title" content="זואיקי: כל הסרטונים של זואי הפוינטרית">
+<meta property="og:description" content="17 סרטונים קצרים, לצפייה ולהורדה.">
+<meta property="og:image" content="https://roni5604.github.io/zoe-web/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="site.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Hebrew:wght@400;500;600&family=Karantina:wght@700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg hidden>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M6 4.5h4.2v15H6zM13.8 4.5H18v15h-4.2z" fill="currentColor"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11m-5-4.5 5 5 5-5M5 20h14"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V4m-4.5 4L12 3.5 16.5 8M6 12H5v8h14v-8h-1"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.500 9.500zM15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/></symbol>
+  <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16 9.500l5 5m0-5-5 5"/></symbol>
+  <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="m5 15 7-7 7 7"/></symbol>
+  <symbol id="i-dn" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></symbol>
+</svg>
+
+<a class="skip" href="#list">לרשימת הסרטונים</a>
+
+<header class="top">
+  <div class="name">
+    <h1>זואיקי</h1>
+    <p>כל הסרטונים של זואי הפוינטרית</p>
+  </div>
+  <button class="btn playall" id="playall"><svg><use href="#i-play"/></svg>לנגן הכול</button>
+  <div class="collar" aria-hidden="true"><span class="tag">זואי</span></div>
+</header>
+
+<main>
+  <div class="stage" id="stage">
+    <div class="player" id="player">
+      <video id="video" playsinline muted preload="metadata"></video>
+      <button class="tap" id="tap" aria-label="ניגון או עצירה"><svg><use href="#i-play"/></svg></button>
+      <button class="round close" id="close" aria-label="סגירה"><svg><use href="#i-close"/></svg></button>
+      <button class="unmute" id="unmute"><svg><use href="#i-mute"/></svg>להפעיל סאונד</button>
+      <div class="bar">
+        <button class="round" id="pp" aria-label="ניגון"><svg><use href="#i-play"/></svg></button>
+        <input id="seek" type="range" min="0" max="1000" value="0" dir="ltr" aria-label="מיקום בסרטון">
+        <span class="time" id="time" dir="ltr">0:00</span>
+        <button class="round" id="mute" aria-label="הפעלת סאונד"><svg><use href="#i-mute"/></svg></button>
+        <button class="round" id="full" aria-label="מסך מלא"><svg><use href="#i-full"/></svg></button>
+      </div>
+    </div>
+    <section class="info" aria-live="polite">
+      <h2 id="title"></h2>
+      <p id="text"></p>
+      <dl>
+        <div><dt>אורך</dt><dd id="len"></dd></div>
+        <div id="pricebox"><dt>מחיר הפקה</dt><dd id="price"></dd></div>
+        <div class="by"><dt>רעיון וסאונד</dt><dd><a id="by" dir="ltr" target="_blank" rel="noopener"></a></dd></div>
+      </dl>
+      <div class="acts">
+        <a class="btn" id="download" download><svg><use href="#i-down"/></svg><span></span></a>
+        <button class="btn quiet" id="share" aria-label="שיתוף"><svg><use href="#i-share"/></svg>שיתוף</button>
+        <span class="steps">
+          <button class="round line" id="prev" aria-label="הסרטון הקודם"><svg><use href="#i-up"/></svg></button>
+          <button class="round line" id="next" aria-label="הסרטון הבא"><svg><use href="#i-dn"/></svg></button>
+        </span>
+      </div>
+    </section>
+  </div>
+
+  <section class="list" id="list" tabindex="-1" aria-label="רשימת הסרטונים">
+    <div class="tools">
+      <div class="seg" role="group" aria-label="סינון">
+        <button data-f="all" aria-pressed="true">הכול</button>
+        <button data-f="solo" aria-pressed="false">זואי לבד</button>
+        <button data-f="duo" aria-pressed="false">שנינו יחד</button>
+      </div>
+      <label class="sort">מיון
+        <select id="sort">
+          <option value="n">לפי הסדר</option>
+          <option value="new">מהחדש לישן</option>
+          <option value="short">מהקצר לארוך</option>
+          <option value="price">מהיקר לזול</option>
+        </select>
+      </label>
+      <button class="btn quiet zip" id="zip"><svg><use href="#i-down"/></svg><span></span></button>
+    </div>
+    <ul id="grid"></ul>
+    <noscript>כדי לצפות בסרטונים צריך להפעיל JavaScript בדפדפן.</noscript>
+  </section>
+</main>
+
+<footer>
+  <p id="total"></p>
+  <p>הסרטונים נוצרו בעזרת AI לפי סרטונים של יוצרים אחרים. הקרדיט לרעיון ולסאונד מופיע ליד כל סרטון.</p>
+</footer>
+<div class="toast" id="toast" role="status"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

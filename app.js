@@ -1,0 +1,282 @@
+import { VIDEOS, SHOW_PRICE, FEATURED } from './videos.js';
+
+const $ = id => document.getElementById(id);
+const video = $('video'), player = $('player'), stage = $('stage');
+const phone = matchMedia('(max-width:860px)');
+const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+const src = v => `videos/zoiki-${v.file}.mp4`;
+const poster = v => `posters/${v.file}.jpg`;
+const fileName = v => `zoiki-${v.file}.mp4`;
+const mb = bytes => `${(bytes / 1e6).toFixed(bytes < 1e7 ? 1 : 0)}MB`;
+const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const secs = v => `${Math.round(v.seconds)} שניות`;
+const icon = (el, name) => el.querySelector('use').setAttribute('href', `#i-${name}`);
+
+let filter = 'all', sort = 'n', shown = [], current = VIDEOS[0], wantSound = false;
+
+/* ---------- list ---------- */
+const sorters = {
+  n: () => 0,
+  new: (a, b) => VIDEOS.indexOf(b) - VIDEOS.indexOf(a),
+  short: (a, b) => a.seconds - b.seconds,
+  price: (a, b) => b.credits - a.credits,
+};
+
+function renderList() {
+  shown = VIDEOS.filter(v => filter === 'all' || v.duo === (filter === 'duo')).sort(sorters[sort]);
+  $('grid').replaceChildren(...shown.map((v, i) => {
+    const li = document.createElement('li');
+    li.className = 'card';
+    li.dataset.id = v.id;
+    li.innerHTML = `<a href="#${v.id}"><span class="shot"><img src="${poster(v)}" alt="" width="480" height="854" ${i > 7 ? 'loading="lazy"' : ''}><span class="now">מתנגן</span></span>
+      <span class="meta"><b>${v.title}</b><small>${secs(v)}</small>${SHOW_PRICE ? `<small>${v.credits} קרדיטים</small>` : ''}</span></a>
+      <a class="round get" href="${src(v)}" download="${fileName(v)}" aria-label="הורדה: ${v.title}"><svg><use href="#i-down"/></svg></a>`;
+    const link = li.firstElementChild;
+    link.onclick = e => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); wantSound = true; open(v); };
+    li.querySelector('.get').onclick = e => save(e, v);
+    preview(link, v);
+    return li;
+  }));
+  $('zip').lastElementChild.textContent = `${phone.matches ? 'הורדת הכול' : `הורדת ${shown.length} הסרטונים`} (${mb(shown.reduce((s, v) => s + v.bytes, 0))})`;
+  mark();
+}
+
+function mark() {
+  const on = !phone.matches || document.body.classList.contains('watching');
+  for (const li of $('grid').children) li.toggleAttribute('aria-current', on && li.dataset.id === current.id);
+}
+
+/* a silent preview while the pointer rests on a card */
+function preview(link, v) {
+  if (calm || !matchMedia('(hover:hover)').matches) return;
+  let timer, clip;
+  link.onpointerenter = () => {
+    timer = setTimeout(() => {
+      if (v === current && !video.paused) return;
+      clip = Object.assign(document.createElement('video'), { muted: true, loop: true, playsInline: true, src: src(v) });
+      clip.onplaying = () => link.querySelector('img').after(clip);
+      clip.play().catch(() => {});
+    }, 180);
+  };
+  link.onpointerleave = () => { clearTimeout(timer); if (clip) { clip.pause(); clip.remove(); clip.removeAttribute('src'); clip.load(); clip = null; } };
+}
+
+/* ---------- player ---------- */
+function show(v, play = true) {
+  current = v;
+  video.poster = poster(v);
+  video.src = src(v);
+  $('title').textContent = v.title;
+  $('text').textContent = v.text;
+  $('len').textContent = secs(v);
+  $('price').textContent = `${v.credits} קרדיטים, כ-${v.usd.toFixed(2)}$`;
+  $('pricebox').hidden = !SHOW_PRICE;
+  $('by').textContent = `@${v.by}`;
+  $('by').href = `https://www.instagram.com/reel/${v.reel}/`;
+  $('download').href = src(v);
+  $('download').download = fileName(v);
+  $('download').lastElementChild.textContent = `הורדה (${mb(v.bytes)})`;
+  $('seek').value = 0; $('seek').style.setProperty('--p', '0%'); $('time').textContent = clock(v.seconds);
+  mark();
+  if (play) start();
+}
+
+async function start() {
+  video.muted = !wantSound;
+  try { await video.play(); }
+  catch (e) {
+    if (e.name !== 'NotAllowedError') return;
+    video.muted = true;              // the browser wants a tap before it allows sound
+    video.play().catch(() => {});
+  }
+}
+
+function open(v) {
+  const wasOpen = document.body.classList.contains('watching');
+  if (phone.matches && !wasOpen) {
+    document.body.classList.add('watching');
+    for (const el of outside) el.inert = true;
+    history.pushState({ watching: true }, '', `#${v.id}`);
+  } else history.replaceState(history.state, '', `#${v.id}`);
+  show(v);
+  if (phone.matches && !wasOpen) $('close').focus({ preventScroll: true });
+}
+
+const outside = [document.querySelector('header'), $('list'), document.querySelector('footer')];
+function shut() {
+  if (!document.body.classList.contains('watching')) return;
+  document.body.classList.remove('watching');
+  for (const el of outside) el.inert = false;
+  video.pause();
+  mark();
+  document.querySelector(`[data-id="${current.id}"] a`)?.focus();
+}
+function leave() { history.state?.watching ? history.back() : (history.replaceState(null, '', location.pathname), shut()); }
+
+function step(d) {
+  const i = shown.indexOf(current);
+  open(shown[(i + d + shown.length) % shown.length]);
+}
+
+const toggle = () => video.paused ? start() : video.pause();
+function setSound(on) { wantSound = on; video.muted = !on; }
+
+video.onplay = video.onpause = () => {
+  player.classList.toggle('playing', !video.paused);
+  icon($('pp'), video.paused ? 'play' : 'pause');
+  $('pp').setAttribute('aria-label', video.paused ? 'ניגון' : 'עצירה');
+};
+video.onvolumechange = () => {
+  icon($('mute'), video.muted ? 'mute' : 'sound');
+  $('mute').setAttribute('aria-label', video.muted ? 'הפעלת סאונד' : 'השתקה');
+  $('unmute').hidden = !video.muted;
+};
+video.ontimeupdate = () => {
+  if (!video.duration) return;
+  const p = video.currentTime / video.duration;
+  $('seek').value = p * 1000;
+  $('seek').style.setProperty('--p', `${p * 100}%`);
+  $('seek').setAttribute('aria-valuetext', clock(video.currentTime));
+  $('time').textContent = clock(video.currentTime);
+};
+video.onended = () => step(1);
+video.onerror = () => toast('הסרטון לא נטען. כדאי לבדוק את החיבור ולנסות שוב.');
+
+$('seek').oninput = e => { if (video.duration) video.currentTime = e.target.value / 1000 * video.duration; };
+$('pp').onclick = toggle;
+$('mute').onclick = () => setSound(video.muted);
+$('unmute').onclick = () => { setSound(true); if (video.paused) start(); };
+$('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : player.requestFullscreen?.();
+$('close').onclick = leave;
+$('next').onclick = () => step(1);
+$('prev').onclick = () => step(-1);
+$('playall').onclick = () => { wantSound = true; open(shown[0]); };
+
+/* swipe up or down on the phone; a plain tap plays or pauses */
+let y0 = null, swiped = false;
+stage.addEventListener('pointerdown', e => { y0 = e.target.id === 'seek' ? null : e.clientY; swiped = false; });
+stage.addEventListener('pointerup', e => {
+  if (y0 === null || !phone.matches) return;
+  const d = e.clientY - y0; y0 = null;
+  if (Math.abs(d) > 60) { swiped = true; step(d < 0 ? 1 : -1); setTimeout(() => swiped = false, 50); }
+});
+stage.addEventListener('click', e => { if (swiped) { e.stopPropagation(); e.preventDefault(); } }, true);
+$('tap').onclick = toggle;
+
+addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey || /INPUT|SELECT/.test(e.target.tagName)) return;
+  if (e.key === ' ' && !/^(A|BUTTON)$/.test(e.target.tagName)) { e.preventDefault(); toggle(); }
+  else if (e.key === 'j' || e.key === 'ArrowLeft') step(1);
+  else if (e.key === 'k' || e.key === 'ArrowRight') step(-1);
+  else if (e.key === 'm') setSound(video.muted);
+  else if (e.key === 'Escape' && document.body.classList.contains('watching')) leave();
+});
+addEventListener('popstate', () => {
+  const v = VIDEOS.find(x => `#${x.id}` === location.hash);
+  if (phone.matches && !history.state?.watching) {
+    if (!v) return shut();
+    history.replaceState(null, '', location.pathname);
+    return open(v);
+  }
+  if (v && v !== current) show(v);
+});
+phone.addEventListener('change', () => {
+  if (!phone.matches) { document.body.classList.remove('watching'); for (const el of outside) el.inert = false; }
+  else if (!document.body.classList.contains('watching')) video.pause();
+  renderList();
+});
+
+/* ---------- download and share ---------- */
+let toastTimer;
+function toast(text, stay) {
+  $('toast').textContent = text; $('toast').classList.add('on');
+  clearTimeout(toastTimer);
+  if (!stay) toastTimer = setTimeout(() => $('toast').classList.remove('on'), 4000);
+}
+
+/* On iPhone a plain download lands in Files. The share sheet offers "Save Video", which goes to Photos. */
+const ready = new Map();
+async function save(e, v) {
+  if (!isIOS || !navigator.canShare) return;
+  e.preventDefault();
+  try {
+    if (!ready.has(v.id)) {
+      toast('מכין את הקובץ…', true);
+      const r = await fetch(src(v));
+      if (!r.ok) throw new Error(r.status);
+      ready.set(v.id, new File([await r.blob()], fileName(v), { type: 'video/mp4' }));
+    }
+    const files = [ready.get(v.id)];
+    if (!navigator.canShare({ files })) { location.href = src(v); return; }
+    $('toast').classList.remove('on');
+    await navigator.share({ files });
+  } catch (err) {
+    if (err.name === 'AbortError') return;
+    toast(err.name === 'NotAllowedError' ? 'הקובץ מוכן. לחיצה נוספת על ההורדה תשמור אותו.' : 'ההורדה נכשלה. כדאי לנסות שוב.');
+  }
+}
+$('download').onclick = e => save(e, current);
+
+$('share').onclick = async () => {
+  const url = `${location.origin}${location.pathname}#${current.id}`;
+  try {
+    if (navigator.share && matchMedia('(pointer:coarse)').matches) await navigator.share({ title: current.title, url });
+    else { await navigator.clipboard.writeText(url); toast('הקישור לסרטון הועתק'); }
+  } catch (e) { if (e.name !== 'AbortError') toast(url); }
+};
+
+/* A ZIP without compression, built in the browser: MP4 is already compressed, and no server is needed. */
+const crcTable = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n; });
+const crc32 = b => { let c = ~0; for (let i = 0; i < b.length; i++) c = crcTable[(c ^ b[i]) & 255] ^ (c >>> 8); return ~c >>> 0; };
+function makeZip(files) {
+  const parts = [], central = []; let at = 0;
+  const now = new Date();
+  const time = now.getHours() << 11 | now.getMinutes() << 5 | now.getSeconds() >> 1;
+  const date = (now.getFullYear() - 1980) << 9 | (now.getMonth() + 1) << 5 | now.getDate();
+  const put = (n, fields) => { const d = new DataView(new ArrayBuffer(n)); let o = 0; for (const [size, val] of fields) { size === 2 ? d.setUint16(o, val, true) : d.setUint32(o, val, true); o += size; } return d.buffer; };
+  for (const { name, data } of files) {
+    const nm = new TextEncoder().encode(name), crc = crc32(data);
+    const same = [[2, 20], [2, 0x800], [2, 0], [2, time], [2, date], [4, crc], [4, data.length], [4, data.length], [2, nm.length], [2, 0]];
+    parts.push(put(30, [[4, 0x04034b50], ...same]), nm, data);
+    central.push(put(46, [[4, 0x02014b50], [2, 20], ...same, [2, 0], [2, 0], [2, 0], [4, 0], [4, at]]), nm);
+    at += 30 + nm.length + data.length;
+  }
+  const size = central.reduce((s, p) => s + p.byteLength, 0);
+  return new Blob([...parts, ...central, put(22, [[4, 0x06054b50], [2, 0], [2, 0], [2, files.length], [2, files.length], [4, size], [4, at], [2, 0]])], { type: 'application/zip' });
+}
+$('zip').onclick = async () => {
+  const list = [...shown], files = [];
+  $('zip').disabled = true;
+  try {
+    for (const v of list) {
+      toast(`מוריד סרטון ${files.length + 1} מתוך ${list.length}…`, true);
+      const r = await fetch(src(v));
+      if (!r.ok) throw new Error(r.status);
+      files.push({ name: fileName(v), data: new Uint8Array(await r.arrayBuffer()) });
+    }
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(makeZip(files)), download: 'zoiki-videos.zip' });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    toast('הקובץ zoiki-videos.zip ירד');
+  } catch { toast('ההורדה נעצרה באמצע. כדאי לבדוק את החיבור ולנסות שוב.'); }
+  $('zip').disabled = false;
+};
+
+/* ---------- start ---------- */
+for (const b of document.querySelectorAll('[data-f]')) b.onclick = () => {
+  filter = b.dataset.f;
+  for (const x of document.querySelectorAll('[data-f]')) x.setAttribute('aria-pressed', x === b);
+  renderList();
+};
+$('sort').onchange = e => { sort = e.target.value; renderList(); };
+if (!SHOW_PRICE) $('sort').querySelector('[value=price]').remove();
+
+const credits = VIDEOS.reduce((s, v) => s + v.credits, 0), usd = VIDEOS.reduce((s, v) => s + v.usd, 0);
+$('total').textContent = `${VIDEOS.length} סרטונים` + (SHOW_PRICE ? `, ${credits} קרדיטים להפקת כולם, כ-${Math.round(usd)}$` : '');
+
+renderList();
+const linked = VIDEOS.find(v => `#${v.id}` === location.hash);
+if (linked && phone.matches) { history.replaceState(null, '', location.pathname); open(linked); }
+else show(linked || VIDEOS.find(v => v.id === FEATURED), !phone.matches && !calm);
