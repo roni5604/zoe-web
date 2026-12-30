@@ -118,12 +118,13 @@ footer{padding:26px var(--pad) 40px;border-top:1px solid var(--line);color:var(-
   dd a{padding:10px 0;margin:-10px 0}
   .acts{flex-wrap:nowrap;gap:8px}
   .acts .btn{padding:0 16px}
-  #share{width:48px;padding:0;font-size:0;gap:0}
+  #share{width:48px;padding:0;font-size:0;gap:0;flex:none}
   .steps .round{background:#5534269e}
   .tools{border:0;padding:0 0 20px;gap:12px}
   .seg{width:100%}.seg button{flex:1;padding:0 8px}
   .zip{margin:0 auto 0 0;padding:0 14px}
   .sort{font-size:0;gap:0}.sort select{font-size:16px;padding:0 8px}
-  #grid{grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:24px 12px}
+  #grid{grid-template-columns:repeat(auto-fill,minmax(136px,1fr));gap:24px 12px}
 }
+@media(max-width:350px){.acts{gap:5px}.acts #download{padding:0 10px;gap:6px}.steps{gap:4px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
