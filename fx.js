@@ -154,7 +154,8 @@ document.addEventListener('click', e => {
     const w = document.createElement('span'), size = Math.hypot(r.width, r.height) * 2;
     w.className = 'ripple';
     w.style.cssText = `--x:${x - r.x}px;--y:${y - r.y}px;--s:${size}px`;
-    b.append(w); setTimeout(() => w.remove(), 650);
+    b.prepend(w);          // first, so the label stays the last child and is painted above it
+    setTimeout(() => w.remove(), 650);
   }
   burst(x, y, b.matches('.btn,.tag') ? 16 : 9, b.matches('.btn,.tag') ? 110 : 64);
   if (e.isTrusted) navigator.vibrate?.(8);
