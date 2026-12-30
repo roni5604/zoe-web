@@ -1,5 +1,5 @@
-import { VIDEOS, SHOW_PRICE, FEATURED } from './videos.js?v=6';
-import * as fx from './fx.js?v=6';
+import { VIDEOS, SHOW_PRICE, FEATURED } from './videos.js?v=7';
+import * as fx from './fx.js?v=7';
 
 const $ = id => document.getElementById(id);
 const video = $('video'), player = $('player'), stage = $('stage');
@@ -8,7 +8,11 @@ const calm = fx.calm;
 const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 const src = v => `videos/zoiki-${v.file}.mp4`;
-const watch = v => v.light ? `videos/watch/zoiki-${v.file}.mp4` : src(v);   // lighter copy for playing; saving uses the original
+/* What plays is a lighter copy, and on a slow connection a small one. Saving always uses the original */
+const net = navigator.connection;
+let slow = sessionStorage.slow === '1' || !!net?.saveData || /2g|3g/.test(net?.effectiveType || '');
+const setSlow = on => { slow = on; sessionStorage.slow = on ? '1' : ''; };
+const watch = v => slow ? `videos/small/zoiki-${v.file}.mp4` : v.light ? `videos/watch/zoiki-${v.file}.mp4` : src(v);
 const poster = v => `posters/${v.file}.jpg`;
 const fileName = v => `zoiki-${v.file}.mp4`;
 const mb = bytes => `${(bytes / 1e6).toFixed(bytes < 1e7 ? 1 : 0)}MB`;
@@ -76,22 +80,37 @@ let fetching = null;
 const drained = () => { const b = video.buffered; return b.length && video.duration && b.end(b.length - 1) >= video.duration - .3; };
 async function fetchNext() {
   const v = near(1);
-  if (!v || v === current || ahead.has(v.id) || fetching || navigator.connection?.saveData || !drained()) return;
+  if (!v || v === current || ahead.has(v.id) || fetching || net?.saveData || !drained()) return;
   if (phone.matches && !document.body.classList.contains('watching')) return;
   const job = fetching = { id: v.id, stop: new AbortController() };
   try {
-    const r = await fetch(watch(v), { signal: job.stop.signal, priority: 'low' });
-    if (r.ok) ahead.set(v.id, URL.createObjectURL(new Blob([await r.blob()], { type: 'video/mp4' })));
+    const t = performance.now(), r = await fetch(watch(v), { signal: job.stop.signal, priority: 'low' });
+    if (r.ok) {
+      const file = await r.blob(), speed = file.size / (performance.now() - t);   // KB per second
+      ahead.set(v.id, URL.createObjectURL(new Blob([file], { type: 'video/mp4' })));
+      if (slow ? speed > 1200 : speed < 450) setSlow(!slow);
+    }
     for (const [id, url] of ahead) if (ahead.size > 4 && id !== current.id && id !== v.id) { URL.revokeObjectURL(url); ahead.delete(id); }
   } catch { /* it will simply load when it is opened */ }
   finally { if (fetching === job) fetching = null; }
 }
-let waitTimer, tries = 0;
+let waitTimer, stallTimer, tries = 0, stalls = 0;
 const waiting = on => {
-  clearTimeout(waitTimer);
-  if (on) waitTimer = setTimeout(() => player.classList.add('waiting'), 300);
-  else player.classList.remove('waiting');
+  clearTimeout(waitTimer); clearTimeout(stallTimer);
+  if (!on) return player.classList.remove('waiting');
+  waitTimer = setTimeout(() => player.classList.add('waiting'), 300);
+  if (!slow) stallTimer = setTimeout(() => {      // too slow for this copy: go on from the same moment in the small one
+    if (video.paused || video.error || video.src.startsWith('blob:')) return;
+    setSlow(true);
+    swap(watch(current));
+  }, stalls > 1 ? 0 : video.currentTime ? 1500 : 3000);
 };
+function swap(url) {                              // another file of the same video, from the same moment
+  const at = video.currentTime;
+  video.src = url;
+  if (at) video.addEventListener('loadedmetadata', () => { video.currentTime = at; }, { once: true });
+  start();
+}
 
 /* ---------- player ---------- */
 function show(v, play = true, dir = 0, from = 0) {
@@ -100,7 +119,7 @@ function show(v, play = true, dir = 0, from = 0) {
   video.style.backgroundImage = `url(${poster(v)})`;
   video.poster = poster(v);
   if (fetching && fetching.id !== v.id) { fetching.stop.abort(); fetching = null; }   // the bandwidth belongs to what is on screen
-  tries = 0;
+  tries = stalls = 0;
   video.src = ahead.get(v.id) || watch(v);
   if (play) waiting(true); else waiting(false);
   fx.flipTitle($('title'), v.title);
@@ -190,18 +209,15 @@ video.ontimeupdate = () => {
   $('time').textContent = clock(video.currentTime);
 };
 video.onended = () => step(1);
-video.onwaiting = () => waiting(true);
+video.onwaiting = () => { if (video.currentTime && !video.seeking) stalls++; waiting(true); };
 video.onplaying = video.oncanplay = () => waiting(false);
 video.onprogress = video.oncanplaythrough = fetchNext;
 video.onerror = () => {
   if (++tries > 3) { waiting(false); toast('הסרטון לא נטען. כדאי לבדוק את החיבור ולהקיש עליו שוב.'); return; }
-  const v = current, at = video.currentTime;
+  const v = current;
   waiting(true);
   setTimeout(() => {              // the second try already goes to the original file
-    if (v !== current) return;
-    video.src = tries > 1 ? src(v) : watch(v);
-    video.currentTime = at;
-    start();
+    if (v === current) swap(tries > 1 ? src(v) : watch(v));
   }, tries * 700);
 };
 
