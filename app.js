@@ -1,5 +1,5 @@
-import { VIDEOS, SHOW_PRICE, FEATURED } from './videos.js?v=5';
-import * as fx from './fx.js?v=5';
+import { VIDEOS, SHOW_PRICE, FEATURED } from './videos.js?v=6';
+import * as fx from './fx.js?v=6';
 
 const $ = id => document.getElementById(id);
 const video = $('video'), player = $('player'), stage = $('stage');
@@ -8,6 +8,7 @@ const calm = fx.calm;
 const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 const src = v => `videos/zoiki-${v.file}.mp4`;
+const watch = v => v.light ? `videos/watch/zoiki-${v.file}.mp4` : src(v);   // lighter copy for playing; saving uses the original
 const poster = v => `posters/${v.file}.jpg`;
 const fileName = v => `zoiki-${v.file}.mp4`;
 const mb = bytes => `${(bytes / 1e6).toFixed(bytes < 1e7 ? 1 : 0)}MB`;
@@ -34,7 +35,7 @@ function renderList() {
     const li = document.createElement('li');
     li.className = 'card';
     li.dataset.id = v.id;
-    li.innerHTML = `<a href="#${v.id}"><span class="shot"><img src="${poster(v)}" alt="" width="480" height="854" ${i > 7 ? 'loading="lazy"' : ''}><span class="now">מתנגן</span></span>
+    li.innerHTML = `<a href="#${v.id}"><span class="shot"><img src="${poster(v)}" alt="" width="480" height="854" decoding="async" ${i > 7 ? 'loading="lazy"' : ''}><span class="now">מתנגן</span></span>
       <span class="meta"><b>${v.title}</b><small>${secs(v)}</small>${SHOW_PRICE ? `<small>${v.credits} קרדיטים</small>` : ''}</span></a>
       <a class="round get" href="${src(v)}" download="${fileName(v)}" aria-label="הורדה: ${v.title}"><svg><use href="#i-down"/></svg></a>`;
     const link = li.firstElementChild;
@@ -60,7 +61,7 @@ function preview(link, v) {
   link.onpointerenter = () => {
     timer = setTimeout(() => {
       if (v === current && !video.paused) return;
-      clip = Object.assign(document.createElement('video'), { muted: true, loop: true, playsInline: true, src: src(v) });
+      clip = Object.assign(document.createElement('video'), { muted: true, loop: true, playsInline: true, src: watch(v) });
       clip.onplaying = () => link.querySelector('img').after(clip);
       clip.play().catch(() => {});
     }, 180);
@@ -68,13 +69,40 @@ function preview(link, v) {
   link.onpointerleave = () => { clearTimeout(timer); if (clip) { clip.pause(); clip.remove(); clip.removeAttribute('src'); clip.load(); clip = null; } };
 }
 
+/* ---------- loading ---------- */
+/* Once the current video is fully here, the next one is fetched, so moving on is instant */
+const ahead = new Map();         // id -> blob url
+let fetching = null;
+const drained = () => { const b = video.buffered; return b.length && video.duration && b.end(b.length - 1) >= video.duration - .3; };
+async function fetchNext() {
+  const v = near(1);
+  if (!v || v === current || ahead.has(v.id) || fetching || navigator.connection?.saveData || !drained()) return;
+  if (phone.matches && !document.body.classList.contains('watching')) return;
+  const job = fetching = { id: v.id, stop: new AbortController() };
+  try {
+    const r = await fetch(watch(v), { signal: job.stop.signal, priority: 'low' });
+    if (r.ok) ahead.set(v.id, URL.createObjectURL(new Blob([await r.blob()], { type: 'video/mp4' })));
+    for (const [id, url] of ahead) if (ahead.size > 4 && id !== current.id && id !== v.id) { URL.revokeObjectURL(url); ahead.delete(id); }
+  } catch { /* it will simply load when it is opened */ }
+  finally { if (fetching === job) fetching = null; }
+}
+let waitTimer, tries = 0;
+const waiting = on => {
+  clearTimeout(waitTimer);
+  if (on) waitTimer = setTimeout(() => player.classList.add('waiting'), 300);
+  else player.classList.remove('waiting');
+};
+
 /* ---------- player ---------- */
 function show(v, play = true, dir = 0, from = 0) {
   if (dir) return fx.turn(dir, () => show(v, play), from);
   current = v;
   video.style.backgroundImage = `url(${poster(v)})`;
   video.poster = poster(v);
-  video.src = src(v);
+  if (fetching && fetching.id !== v.id) { fetching.stop.abort(); fetching = null; }   // the bandwidth belongs to what is on screen
+  tries = 0;
+  video.src = ahead.get(v.id) || watch(v);
+  if (play) waiting(true); else waiting(false);
   fx.flipTitle($('title'), v.title);
   $('text').textContent = v.text;
   $('len').textContent = secs(v);
@@ -119,6 +147,7 @@ const outside = [document.querySelector('header'), $('list'), document.querySele
 function shut() {
   if (!document.body.classList.contains('watching')) return;
   if (closing) return;
+  if (filled()) full();
   closing = true;
   video.pause();
   for (const el of outside) el.inert = false;
@@ -135,7 +164,10 @@ function leave() { history.state?.watching ? history.back() : (history.replaceSt
 const near = d => shown[(shown.indexOf(current) + d + shown.length) % shown.length];
 const step = (d, from) => open(near(d), d, from);
 
-const toggle = () => video.paused ? start() : video.pause();
+const toggle = () => {
+  if (video.error) { tries = 0; video.src = watch(current); }
+  video.paused ? start() : video.pause();
+};
 function setSound(on) { wantSound = on; video.muted = !on; }
 
 video.onplay = video.onpause = () => {
@@ -151,20 +183,73 @@ video.onvolumechange = () => {
 video.ontimeupdate = () => {
   if (!video.duration) return;
   const p = video.currentTime / video.duration;
+  fetchNext();
   $('seek').value = p * 1000;
   $('seek').style.setProperty('--p', `${p * 100}%`);
   $('seek').setAttribute('aria-valuetext', clock(video.currentTime));
   $('time').textContent = clock(video.currentTime);
 };
 video.onended = () => step(1);
-video.onerror = () => toast('הסרטון לא נטען. כדאי לבדוק את החיבור ולנסות שוב.');
+video.onwaiting = () => waiting(true);
+video.onplaying = video.oncanplay = () => waiting(false);
+video.onprogress = video.oncanplaythrough = fetchNext;
+video.onerror = () => {
+  if (++tries > 3) { waiting(false); toast('הסרטון לא נטען. כדאי לבדוק את החיבור ולהקיש עליו שוב.'); return; }
+  const v = current, at = video.currentTime;
+  waiting(true);
+  setTimeout(() => {              // the second try already goes to the original file
+    if (v !== current) return;
+    video.src = tries > 1 ? src(v) : watch(v);
+    video.currentTime = at;
+    start();
+  }, tries * 700);
+};
 
 $('seek').oninput = e => { if (video.duration) video.currentTime = e.target.value / 1000 * video.duration; };
 $('pp').onclick = toggle;
 $('mute').onclick = () => setSound(video.muted);
 $('unmute').onclick = () => { setSound(true); if (video.paused) start(); };
-$('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : $('screen').requestFullscreen?.();
-$('close').onclick = leave;
+/* Full screen. iPhone: Apple's own player. Everywhere else the video first fills the window,
+   and then the browser is asked to hide its bars; if it refuses, the video is still as big as the window */
+const page = document.documentElement, filled = () => document.body.classList.contains('filled');
+const nativeEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+let scrolled = 0;
+function fill(on) {
+  if (on === filled()) return;
+  if (on) scrolled = scrollY;
+  document.body.classList.toggle('filled', on);
+  if (!document.body.classList.contains('watching')) for (const el of outside) el.inert = on;
+  if (on) $('tap').focus({ focusVisible: false, preventScroll: true });
+  else scrollTo({ top: scrolled, behavior: 'instant' });
+  $('full').setAttribute('aria-label', on ? 'יציאה ממסך מלא' : 'מסך מלא');
+  awake();
+}
+function full() {
+  if (filled()) {
+    if (nativeEl()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    return fill(false);
+  }
+  if (video.paused) start();
+  const ask = page.requestFullscreen || page.webkitRequestFullscreen;
+  if (!ask && video.webkitEnterFullscreen) try { return video.webkitEnterFullscreen(); } catch { /* not loaded yet: fill the window */ }
+  fill(true);
+  try { ask?.call(page)?.catch?.(() => {}); } catch { /* the window is already filled */ }
+}
+$('full').onclick = $('big').onclick = full;
+$('tap').ondblclick = () => { if (matchMedia('(hover:hover)').matches) full(); };
+let pausedAt = 0, touchedAt = 0;
+video.addEventListener('pause', () => pausedAt = performance.now());
+addEventListener('pointerdown', () => touchedAt = performance.now(), true);
+video.addEventListener('webkitendfullscreen', () => {      // iPhone pauses on the way out, sometimes twice; carry on where it was
+  const left = performance.now();
+  if (left - pausedAt > 700 && video.paused) return;       // it was paused by hand before leaving
+  for (const ms of [650, 1100, 1700]) setTimeout(() => { if (video.paused && touchedAt < left && document.body.classList.contains('watching')) start(); }, ms);
+});
+let idle;
+const awake = () => { $('screen').classList.remove('idle'); clearTimeout(idle); if (filled()) idle = setTimeout(() => { if (!video.paused) $('screen').classList.add('idle'); }, 2500); };
+$('screen').addEventListener('pointermove', awake);
+for (const t of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(t, () => { if (!nativeEl()) fill(false); });
+$('close').onclick = () => filled() ? full() : leave();
 $('next').onclick = () => step(1);
 $('prev').onclick = () => step(-1);
 $('playall').onclick = () => { wantSound = true; open(shown[0]); };
@@ -194,7 +279,9 @@ addEventListener('keydown', e => {
   if (e.key === ' ' && !/^(A|BUTTON)$/.test(e.target.tagName)) { e.preventDefault(); toggle(); }
   else if (e.key === 'j' || e.key === 'ArrowLeft') step(1);
   else if (e.key === 'k' || e.key === 'ArrowRight') step(-1);
+  else if (e.key === 'f') full();
   else if (e.key === 'm') setSound(video.muted);
+  else if (e.key === 'Escape' && filled()) full();
   else if (e.key === 'Escape' && document.body.classList.contains('watching')) leave();
 });
 addEventListener('popstate', () => {

@@ -103,7 +103,7 @@ const level = () => { if (tilted) { tilted.classList.remove('held'); for (const 
 function tilt(e, max) {
   const el = e.target.closest?.('.card')?.querySelector('.shot') || (e.pointerType === 'mouse' && innerWidth > 860 && e.target.closest?.('.screen'));
   if (el !== tilted) level();
-  if (!el || calm || document.fullscreenElement) return;
+  if (!el || calm || document.body.classList.contains('filled')) return;
   const r = el.getBoundingClientRect(), x = (e.clientX - r.x) / r.width, y = (e.clientY - r.y) / r.height;
   if (el.matches('.screen')) max = 4;
   tilted = el; el.classList.add('held');

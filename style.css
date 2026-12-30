@@ -58,7 +58,6 @@ main{padding:28px var(--pad) 56px;display:grid;gap:0 clamp(28px,3.4vw,56px);grid
 #glow{position:absolute;inset:-4%;width:108%;height:108%;filter:blur(46px) saturate(1.5);opacity:.75;border-radius:40px}
 .screen{position:absolute;inset:0;background:#1d0f09;border-radius:18px;overflow:hidden;transform:rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .6s var(--spring)}
 .screen.held{transition:transform .12s linear}
-.screen:fullscreen{border-radius:0;transform:none}
 #cube,#cube>*{position:absolute;inset:0;width:100%;height:100%}
 #cube>*{object-fit:contain;display:block;background:#1d0f09 center/contain no-repeat;backface-visibility:hidden}
 #cube.turning,#cube.dragging{transform-style:preserve-3d}
@@ -67,7 +66,14 @@ main{padding:28px var(--pad) 56px;display:grid;gap:0 clamp(28px,3.4vw,56px);grid
 .tap{position:absolute;inset:0;width:100%;display:grid;place-items:center}
 .tap:focus-visible{outline-offset:-6px}
 .tap svg{width:84px;height:84px;padding:20px;background:#2a150dcc;border-radius:50%;transition:opacity .15s}
-.playing .tap svg{opacity:0}
+.playing .tap svg,.waiting .tap svg{opacity:0}
+/* loading: the collar's dots run in a ring */
+.wait{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px;border-radius:50%;opacity:0;pointer-events:none;transition:opacity .2s;filter:drop-shadow(0 2px 5px #000a);background:radial-gradient(circle 5px at 50% 7px,#fff 96%,#fff0),radial-gradient(circle 5px at 80% 16px,#fff 96%,#fff0),radial-gradient(circle 5px at 57px 50%,var(--eye) 96%,#fff0),radial-gradient(circle 5px at 80% 48px,var(--eye) 96%,#fff0),radial-gradient(circle 5px at 50% 57px,var(--red) 96%,#fff0),radial-gradient(circle 5px at 20% 48px,var(--red) 96%,#fff0),radial-gradient(circle 5px at 7px 50%,#fff9 96%,#fff0),radial-gradient(circle 5px at 20% 16px,#fffc 96%,#fff0)}
+.waiting .wait{opacity:1;animation:round 1s steps(8) infinite}
+@keyframes round{to{transform:rotate(1turn)}}
+.idle{cursor:none}.idle .tap{cursor:none}
+.bar,.unmute{transition:opacity .3s}
+.idle .bar,.idle .unmute{opacity:0}
 .close{display:none}
 .unmute{position:absolute;top:14px;inset-inline-start:14px;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:22px;background:#fff;color:#2a150d;font-weight:600}
 .bar{position:absolute;inset-inline:0;bottom:0;padding:44px 10px 10px;display:flex;align-items:center;gap:4px;direction:ltr;background:linear-gradient(transparent,#1d0f09d9);pointer-events:none}
@@ -143,7 +149,7 @@ footer{padding:26px var(--pad) 40px;border-top:1px solid var(--line);color:var(-
   .close{display:grid;position:absolute;top:max(12px,env(safe-area-inset-top));inset-inline-end:12px;background:#1d0f0999}
   .unmute{top:max(12px,env(safe-area-inset-top));inset-inline-start:12px}
   .bar{padding:0 8px max(8px,env(safe-area-inset-bottom));background:none;z-index:2}
-  #full{display:none}
+  #big{display:none}
   .info{position:absolute;inset-inline:0;bottom:0;padding:90px 16px calc(60px + env(safe-area-inset-bottom));background:linear-gradient(transparent,#1d0f09e6 45%);pointer-events:none}
   .info a,.info button{pointer-events:auto}
   .info h2{font-size:46px}
@@ -174,3 +180,13 @@ footer{padding:26px var(--pad) 40px;border-top:1px solid var(--line);color:var(-
   .steps{margin-inline-start:8px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* the video over the whole window, on any screen */
+.filled{overflow:hidden}
+.filled .player{position:fixed;inset:0;width:auto;height:100dvh;aspect-ratio:auto;z-index:20;perspective:none;background:#120905}
+.filled .screen{border-radius:0;transform:none;background:none}
+.filled #glow,.filled .info{display:none}
+.filled #cube>*{object-position:center;background-position:center}
+.filled .bar{padding:60px max(20px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));background:linear-gradient(transparent,#120905d9)}
+.filled .close{display:grid;position:absolute;top:max(14px,env(safe-area-inset-top));inset-inline-end:14px;background:#1d0f0999}
+.close{transition:opacity .3s}.idle .close{opacity:0}
