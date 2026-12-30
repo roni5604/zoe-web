@@ -1,5 +1,5 @@
-import { VIDEOS, SHOW_PRICE, FEATURED } from './videos.js?v=7';
-import * as fx from './fx.js?v=7';
+import { VIDEOS, SHOW_PRICE, FEATURED } from './videos.js?v=8';
+import * as fx from './fx.js?v=8';
 
 const $ = id => document.getElementById(id);
 const video = $('video'), player = $('player'), stage = $('stage');
@@ -8,10 +8,10 @@ const calm = fx.calm;
 const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 const src = v => `videos/zoiki-${v.file}.mp4`;
-/* What plays is a lighter copy, and on a slow connection a small one. Saving always uses the original */
+/* Playing starts with a small copy, and moves up to a sharper one once the connection has proved fast. Saving always uses the original */
 const net = navigator.connection;
-let slow = sessionStorage.slow === '1' || !!net?.saveData || /2g|3g/.test(net?.effectiveType || '');
-const setSlow = on => { slow = on; sessionStorage.slow = on ? '1' : ''; };
+let slow = sessionStorage.fast !== '1' || !!net?.saveData;
+const setSlow = on => { slow = on; sessionStorage.fast = on ? '' : '1'; };
 const watch = v => slow ? `videos/small/zoiki-${v.file}.mp4` : v.light ? `videos/watch/zoiki-${v.file}.mp4` : src(v);
 const poster = v => `posters/${v.file}.jpg`;
 const fileName = v => `zoiki-${v.file}.mp4`;
@@ -64,7 +64,7 @@ function preview(link, v) {
   let timer, clip;
   link.onpointerenter = () => {
     timer = setTimeout(() => {
-      if (v === current && !video.paused) return;
+      if ((v === current && !video.paused) || !drained()) return;   // the main video comes first
       clip = Object.assign(document.createElement('video'), { muted: true, loop: true, playsInline: true, src: watch(v) });
       clip.onplaying = () => link.querySelector('img').after(clip);
       clip.play().catch(() => {});
@@ -88,7 +88,7 @@ async function fetchNext() {
     if (r.ok) {
       const file = await r.blob(), speed = file.size / (performance.now() - t);   // KB per second
       ahead.set(v.id, URL.createObjectURL(new Blob([file], { type: 'video/mp4' })));
-      if (slow ? speed > 1200 : speed < 450) setSlow(!slow);
+      if (slow ? speed > 900 : speed < 500) setSlow(!slow);
     }
     for (const [id, url] of ahead) if (ahead.size > 4 && id !== current.id && id !== v.id) { URL.revokeObjectURL(url); ahead.delete(id); }
   } catch { /* it will simply load when it is opened */ }
