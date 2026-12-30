@@ -1,5 +1,5 @@
-import { VIDEOS, SHOW_PRICE, FEATURED } from './videos.js?v=8';
-import * as fx from './fx.js?v=8';
+import { VIDEOS, SHOW_PRICE, FEATURED } from './videos.js?v=9';
+import * as fx from './fx.js?v=9';
 
 const $ = id => document.getElementById(id);
 const video = $('video'), player = $('player'), stage = $('stage');
