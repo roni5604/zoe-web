@@ -1,5 +1,5 @@
-import { VIDEOS, SHOW_PRICE, FEATURED } from './videos.js?v=10';
-import * as fx from './fx.js?v=10';
+import { VIDEOS, SHOW_PRICE, FEATURED } from './videos.js?v=11';
+import * as fx from './fx.js?v=11';
 
 const $ = id => document.getElementById(id);
 const video = $('video'), player = $('player'), stage = $('stage');
@@ -154,7 +154,11 @@ function show(v, play = true, dir = 0, from = 0) {
   if (play) start();
 }
 
+// a page that was loaded in the background (Safari does this while typing an address) could not play yet
+document.addEventListener('visibilitychange', () => { if (!document.hidden && asked && video.paused && !video.played.length) start(); });
+let asked = false;
 async function start() {
+  asked = true;
   video.muted = !wantSound;
   try { await video.play(); }
   catch (e) {
