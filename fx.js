@@ -10,22 +10,24 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 /* ---------- the cube the videos turn on ---------- */
 const cube = $('cube'), video = $('video'), old = $('old'), peek = $('peek');
 let turning = null;
-const half = () => cube.clientHeight / 2;
-const face = (el, a) => el.style.transform = `rotateX(${a}deg) translateZ(${half()}px)`;
+let axis = 'X';                                // X: turns up and down, Y: turns sideways
+const side = () => axis === 'X' ? cube.clientHeight : cube.clientWidth, half = () => side() / 2;
+const face = (el, a) => el.style.transform = `rotate${axis}(${a}deg) translateZ(${half()}px)`;
 // perspective sits here and not on .screen, where it would trap the controls under the phone's text panel
-const at = deg => `perspective(1500px) translateZ(${-half()}px) rotateX(${deg}deg)`;
+const at = deg => `perspective(1500px) translateZ(${-half()}px) rotate${axis}(${deg}deg)`;
 
 function settle() {
   if (turning) { clearTimeout(turning.timer); turning.anim.cancel(); turning = null; }
   cube.className = '';
   for (const el of [cube, video, old, peek]) el.style.transform = '';
 }
-export function drag(d, posterUrl) {           // the finger holds the cube; the next poster shows on the coming face
+export function drag(d, posterUrl, sideways) { // the finger holds the cube; the next poster shows on the coming face
   if (turning) settle();
-  const deg = Math.max(-80, Math.min(80, -d / cube.clientHeight * 90));
+  axis = sideways ? 'Y' : 'X';
+  const deg = Math.max(-80, Math.min(80, (sideways ? d : -d) / side() * 90));
   if (peek.getAttribute('src') !== posterUrl) peek.src = posterUrl;
   cube.className = 'dragging';
-  face(video, 0); face(peek, d < 0 ? -90 : 90);
+  face(video, 0); face(peek, deg > 0 ? -90 : 90);
   cube.style.transform = at(deg);
   return deg;
 }
@@ -37,6 +39,7 @@ export const letGo = deg => { if (deg) spin(deg, 0, 420, SPRING); else settle();
 export function turn(dir, change, from = 0) {  // dir 1: next comes from below, -1: previous from above
   if (turning) settle();
   if (calm || !video.videoWidth || !cube.clientHeight) { settle(); return change(); }
+  if (!from) axis = 'X';
   old.width = video.videoWidth; old.height = video.videoHeight;
   old.getContext('2d').drawImage(video, 0, 0);
   change();
@@ -44,6 +47,14 @@ export function turn(dir, change, from = 0) {  // dir 1: next comes from below, 
   face(old, 0); face(video, -90 * dir);
   old.animate([{ opacity: 1 }, { opacity: .25 }], { duration: 560, easing: 'ease-in' });
   spin(from, 90 * dir, 560, OUT);
+}
+
+/* once, on the first visit: the cube leans a little, to show that it turns */
+export function hint(posterUrl) {
+  if (calm || turning || cube.className) return;
+  const deg = drag(-1, posterUrl) && 24;
+  const anim = cube.animate([{ transform: at(0) }, { transform: at(deg), offset: .35, easing: 'ease-in-out' }, { transform: at(deg), offset: .5, easing: SPRING }, { transform: at(0) }], { duration: 1300, easing: OUT });
+  turning = { anim, timer: setTimeout(settle, 1300) };
 }
 
 /* on the phone a card swings open into the full screen, and folds back into its place */

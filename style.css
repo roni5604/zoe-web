@@ -1,3 +1,4 @@
+@property --open{syntax:"<length>";inherits:true;initial-value:0px}
 :root{--coat:#3a2117;--coat2:#553426;--line:#7a5341;--white:#fff;--soft:#e6d3c8;--red:#cf1f2c;--red2:#ad1621;--eye:#f2a93b;
   --dots:radial-gradient(circle,#fff 0 2.6px,transparent 3.1px);--pad:max(clamp(16px,3vw,48px),env(safe-area-inset-left),env(safe-area-inset-right));--r:14px;--spring:cubic-bezier(.2,1.5,.4,1)}
 @supports(transition-timing-function:linear(0,1)){:root{--spring:linear(0,.009,.035 2.1%,.141,.281 6.7%,.723 12.9%,.938 16.7%,1.017,1.077,1.121,1.149 24.3%,1.159,1.163,1.161,1.154 29.9%,1.129 32.8%,1.051 39.6%,1.017 43.1%,.991,.977 51%,.974 53.8%,.975 57.1%,.997 69.8%,1.003 76.9%,1.004 83.8%,1)}}
@@ -71,19 +72,21 @@ main{padding:28px var(--pad) 56px;display:grid;gap:0 clamp(28px,3.4vw,56px);grid
 .wait{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px;border-radius:50%;opacity:0;pointer-events:none;transition:opacity .2s;filter:drop-shadow(0 2px 5px #000a);background:radial-gradient(circle 5px at 50% 7px,#fff 96%,#fff0),radial-gradient(circle 5px at 80% 16px,#fff 96%,#fff0),radial-gradient(circle 5px at 57px 50%,var(--eye) 96%,#fff0),radial-gradient(circle 5px at 80% 48px,var(--eye) 96%,#fff0),radial-gradient(circle 5px at 50% 57px,var(--red) 96%,#fff0),radial-gradient(circle 5px at 20% 48px,var(--red) 96%,#fff0),radial-gradient(circle 5px at 7px 50%,#fff9 96%,#fff0),radial-gradient(circle 5px at 20% 16px,#fffc 96%,#fff0)}
 .waiting .wait{opacity:1;animation:round 1s steps(8) infinite}
 @keyframes round{to{transform:rotate(1turn)}}
-.idle{cursor:none}.idle .tap{cursor:none}
+.filled .idle,.filled .idle .tap{cursor:none}
 .bar,.unmute{transition:opacity .3s}
-.idle .bar,.idle .unmute{opacity:0}
+.idle .bar:not(:has(:focus-visible)),.filled .idle .unmute{opacity:0}
 .close{display:none}
 .unmute{position:absolute;top:14px;inset-inline-start:14px;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:22px;background:#fff;color:#2a150d;font-weight:600}
 .bar{position:absolute;inset-inline:0;bottom:0;padding:44px 10px 10px;display:flex;align-items:center;gap:4px;direction:ltr;background:linear-gradient(transparent,#1d0f09d9);pointer-events:none}
 .bar>*{pointer-events:auto}
 .time{font-size:14px;font-variant-numeric:tabular-nums;min-width:34px;text-align:center}
-#seek{flex:1;min-width:0;appearance:none;height:28px;background:none;cursor:pointer;margin:0 6px}
-#seek::-webkit-slider-runnable-track{height:8px;border-radius:4px;background:linear-gradient(90deg,var(--red) var(--p,0%),#fff5 0)}
-#seek::-moz-range-track{height:8px;border-radius:4px;background:linear-gradient(90deg,var(--red) var(--p,0%),#fff5 0)}
-#seek::-webkit-slider-thumb{appearance:none;width:18px;height:18px;margin-top:-5px;border-radius:50%;background:#fff}
-#seek::-moz-range-thumb{width:18px;height:18px;border:0;border-radius:50%;background:#fff}
+/* the timeline is the collar, closing as the video plays, and its handle is the brass tag */
+#seek{flex:1;min-width:0;appearance:none;height:30px;background:none;cursor:pointer;margin:0 6px;--band:linear-gradient(90deg,#fff0 var(--p,0%),#6b4a3b 0),radial-gradient(circle,#fff 1.2px,#fff0 1.7px) 0 0/8px 100%,var(--red)}
+#seek::-webkit-slider-runnable-track{height:10px;border-radius:5px;background:var(--band)}
+#seek::-moz-range-track{height:10px;border-radius:5px;background:var(--band)}
+#seek::-webkit-slider-thumb{appearance:none;width:22px;height:22px;margin-top:-6px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffe3a3,#f2a93b 55%,#c57d17);box-shadow:0 2px 5px #0008}
+#seek::-moz-range-thumb{width:22px;height:22px;border:0;border-radius:50%;background:#f2a93b;box-shadow:0 2px 5px #0008}
+.more,.film{display:none}
 
 .info{grid-area:info;padding-bottom:30px}
 .info h2{font-size:clamp(56px,6.200vw,96px);text-wrap:balance}
@@ -141,27 +144,48 @@ footer{padding:26px var(--pad) 40px;border-top:1px solid var(--line);color:var(-
   .stage{display:none}
   .watching{overflow:hidden;overscroll-behavior:none}
   .watching .stage{display:block;position:fixed;inset:0;height:100dvh;z-index:10;background:#1d0f09;touch-action:none;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-  .player{position:absolute;inset:0;align-self:stretch;height:100%;aspect-ratio:auto;border-radius:0}
-  #cube>*{object-position:top;background-position:top}
-  #glow{display:none}
-  .player{perspective:none}
-  .screen{border-radius:0;transform:none}
-  .close{display:grid;position:absolute;top:max(12px,env(safe-area-inset-top));inset-inline-end:12px;background:#1d0f0999}
-  .unmute{top:max(12px,env(safe-area-inset-top));inset-inline-start:12px}
-  .bar{padding:0 8px max(8px,env(safe-area-inset-bottom));background:none;z-index:2}
-  #big{display:none}
-  .info{position:absolute;inset-inline:0;bottom:0;padding:90px 16px calc(60px + env(safe-area-inset-bottom));background:linear-gradient(transparent,#1d0f09e6 45%);pointer-events:none}
-  .info a,.info button{pointer-events:auto}
-  .info h2{font-size:46px}
-  .info>p{font-size:16px;line-height:1.4;margin:6px 0 8px;color:#fff}
-  dl{gap:2px 20px;margin-bottom:12px}
+  /* from the bottom up: the panel (--open), the dock, and the whole video in the room that is left */
+  .stage{--dock:92px;--lift:max(var(--open),env(safe-area-inset-bottom));--room:calc(100dvh - env(safe-area-inset-top) - var(--dock) - var(--lift));transition:--open .5s cubic-bezier(.2,1.15,.35,1)}
+  .stage.sliding{transition:none}
+  .player{position:absolute;inset:0;align-self:stretch;height:100%;aspect-ratio:auto;perspective:none}
+  #glow{inset:0;width:100%;height:100%;filter:none;opacity:.45;border-radius:0}
+  .screen{border-radius:0;transform:none;background:none}
+  #cube{--h:min(var(--room),177.78vw);inset:auto;left:50%;translate:-50% 0;top:calc(env(safe-area-inset-top) + (var(--room) - var(--h))/2);height:var(--h);width:calc(var(--h)*.5625)}
+  #cube>*{border-radius:14px}
+  .tap{height:calc(100dvh - var(--dock) - var(--lift))}
+  .wait{top:calc(env(safe-area-inset-top) + var(--room)/2)}
+  .unmute,#pp,#big,.info h2{display:none}
+  .bar{bottom:var(--lift);height:var(--dock);padding:2px 8px 6px;display:grid;grid-template:34px 50px/48px 48px 1fr 48px;align-items:center;gap:0;background:var(--coat);pointer-events:auto;z-index:2}
+  #seek{grid-area:1/1/2/4;margin:0 4px}
+  .time{grid-area:1/4}
+  #full{grid-area:2/1}
+  #mute{grid-area:2/2}
+  #mute.off{background:var(--eye);color:#2a150d;animation:call 1.1s ease-in-out .8s 3}
+  .more{grid-area:2/3;display:flex;align-items:center;justify-content:center;gap:8px;height:48px;min-width:0;padding:0 10px;border-radius:24px;background:var(--coat2);box-shadow:inset 0 1px 0 #ffffff2b;transition:transform .45s var(--spring)}
+  .more:active{transform:scale(.95);transition-duration:.06s}
+  .more b{font:700 26px/.82 Karantina,"IBM Plex Sans Hebrew",sans-serif;text-wrap:balance;padding-top:3px}
+  .more b span{display:inline-block}
+  .more svg{transition:transform .5s var(--spring)}
+  .opened .more svg{transform:rotate(180deg)}
+  .close{display:grid;position:absolute;z-index:3;bottom:calc(var(--lift) + 9px);right:10px}
+  .info{position:absolute;inset-inline:0;bottom:0;z-index:2;display:flex;flex-direction:column;max-height:calc(100dvh - var(--dock) - 170px);padding:6px 16px calc(14px + env(safe-area-inset-bottom));background:var(--coat);box-shadow:0 60px 0 60px var(--coat);clip-path:inset(0 0 -60px);transform:translateY(calc(100% - var(--open)));touch-action:none}
+  .info.long{overflow-y:auto;touch-action:pan-y;overscroll-behavior:contain}
+  .info>*{flex:none}
+  .film{order:-1;display:flex;align-items:center;gap:8px;height:112px;margin:0 -16px;padding:0 calc(50% - 30px);overflow-x:auto;touch-action:pan-x;overscroll-behavior:contain;scrollbar-width:none}
+  .film::-webkit-scrollbar{display:none}
+  .film button{flex:none;width:50px;height:89px;padding:0;border-radius:9px;overflow:hidden;opacity:.75;transition:transform .5s var(--spring),opacity .3s}
+  .film button:active{transform:scale(.9)}
+  .film [aria-current]{opacity:1;transform:scale(1.12);box-shadow:0 0 0 3px var(--eye);margin:0 6px}
+  .film img{display:block;width:100%;height:100%;object-fit:cover}
+  .info>p{font-size:17px;line-height:1.4;margin:8px 0 10px;color:#fff}
+  dl{gap:2px 20px;margin-bottom:14px}
   dl div{display:flex;gap:6px;align-items:baseline}
   dt,dd{font-size:15px}
   dd a{padding:10px 0;margin:-10px 0}
   .acts{flex-wrap:nowrap;gap:8px}
   .acts .btn{padding:0 16px}
+  .acts #download{flex:1}
   #share{width:48px;padding:0;font-size:0;gap:0;flex:none}
-  .steps .round{background:#5534269e}
   .tools{border:0;padding:0 0 20px;gap:12px}
   .seg{width:100%}.seg button{flex:1;padding:0 8px}
   .zip{flex:1 0 auto;margin-inline:0;padding:0 8px;gap:7px}
@@ -169,24 +193,36 @@ footer{padding:26px var(--pad) 40px;border-top:1px solid var(--line);color:var(-
   #grid{grid-template-columns:repeat(auto-fill,minmax(136px,1fr));gap:24px 12px}
 }
 @media(max-width:350px){.acts{gap:5px}.acts .btn,.acts #download{padding:0 9px;gap:5px;font-size:15px}.steps{gap:4px}}
-/* iPhone on its side: the video on one half, its details on the other */
+/* iPhone on its side: the video on one half, its details and controls on the other */
 @media(max-height:500px) and (orientation:landscape){
-  .watching .player{inset-inline:0 50%;width:50%}
-  #cube>*{object-position:center;background-position:center}
-  .bar{padding-inline:max(8px,env(safe-area-inset-right))}
-  .unmute{inset-inline-start:max(12px,env(safe-area-inset-right))}
-  .close{position:fixed;inset-inline-end:max(12px,env(safe-area-inset-left))}
-  .info{inset-inline:50% 0;top:0;display:flex;flex-direction:column;justify-content:center;background:none;padding:16px 20px 16px max(20px,env(safe-area-inset-left))}
-  .steps{margin-inline-start:8px}
+  .stage{--lift:env(safe-area-inset-bottom)}
+  #cube{--h:100dvh;left:75%;top:0}
+  .tap{height:100%;width:50%}
+  .wait{left:75%;top:50%}
+  .bar{inset-inline:auto;left:env(safe-area-inset-left);right:50%;background:none;grid-template-columns:48px 48px 1fr 48px}
+  .more,.film{display:none}
+  .close{right:calc(50% + 10px)}
+  .info{inset:0 50% calc(var(--dock) + var(--lift)) 0;max-height:none;transform:none;justify-content:center;background:none;box-shadow:none;clip-path:none;padding:12px 20px 0 max(20px,env(safe-area-inset-left))}
+  .info h2{display:block;font-size:46px}
+  .acts #download{flex:0 1 auto}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
 /* the video over the whole window, on any screen */
 .filled{overflow:hidden}
-.filled .player{position:fixed;inset:0;width:auto;height:100dvh;aspect-ratio:auto;z-index:20;perspective:none;background:#120905}
+.filled .stage{--dock:0px;--lift:0px;--room:100dvh}
+.filled .player{position:fixed;inset:0;width:auto;height:100dvh;aspect-ratio:auto;z-index:20;perspective:none;background:#120905;touch-action:none}
 .filled .screen{border-radius:0;transform:none;background:none}
-.filled #glow,.filled .info{display:none}
-.filled #cube>*{object-position:center;background-position:center}
-.filled .bar{padding:60px max(20px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));background:linear-gradient(transparent,#120905d9)}
-.filled .close{display:grid;position:absolute;top:max(14px,env(safe-area-inset-top));inset-inline-end:14px;background:#1d0f0999}
-.close{transition:opacity .3s}.idle .close{opacity:0}
+.filled #glow,.filled .info,.filled .more{display:none}
+.filled #cube{inset:0;translate:none;width:100%;height:100%}
+.filled #cube>*{border-radius:0}
+.filled .tap{width:100%;height:100%}
+.filled .wait{left:50%;top:50%}
+.filled #pp{display:grid}
+.filled #mute.off{background:none;color:inherit;animation:none}
+.filled .unmute{display:flex}
+.filled .unmute[hidden]{display:none}
+.filled .bar{display:flex;gap:4px;inset-inline:0;bottom:0;height:auto;padding:60px max(20px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));background:linear-gradient(transparent,#120905d9);box-shadow:none;pointer-events:none}
+.filled .close{display:grid;position:absolute;top:max(14px,env(safe-area-inset-top));bottom:auto;right:auto;inset-inline-end:14px;background:#1d0f0999}
+.close{transition:opacity .3s}.filled .idle .close{opacity:0}
+@keyframes call{50%{transform:scale(1.14)}}

@@ -1,5 +1,5 @@
-import { VIDEOS, SHOW_PRICE, FEATURED } from './videos.js?v=9';
-import * as fx from './fx.js?v=9';
+import { VIDEOS, SHOW_PRICE, FEATURED } from './videos.js?v=10';
+import * as fx from './fx.js?v=10';
 
 const $ = id => document.getElementById(id);
 const video = $('video'), player = $('player'), stage = $('stage');
@@ -23,6 +23,7 @@ const icon = (el, name) => el.querySelector('use').setAttribute('href', `#i-${na
 /* On iPhone the share sheet is the only way into Photos, so saving goes through it */
 const toPhotos = isIOS && !!navigator.canShare?.({ files: [new File([''], 'a.mp4', { type: 'video/mp4' })] });
 let bundle = null;               // all the files, fetched and waiting for the second tap
+let pausedAt = 0, touchedAt = 0;
 let filter = 'all', sort = 'n', shown = [], current = VIDEOS[0], wantSound = false;
 
 /* ---------- list ---------- */
@@ -48,6 +49,12 @@ function renderList() {
     preview(link, v);
     return li;
   })));
+  $('film').replaceChildren(...shown.map(v => {
+    const b = Object.assign(document.createElement('button'), { onclick: () => v === current || open(v) });
+    b.dataset.v = v.id; b.setAttribute('aria-label', v.title);
+    b.innerHTML = `<img src="${poster(v)}" alt="" width="480" height="854" loading="lazy" decoding="async">`;
+    return b;
+  }));
   bundle = null;
   $('zip').lastElementChild.textContent = `${phone.matches ? (toPhotos ? 'שמירת הכול' : 'הורדת הכול') : `הורדת ${shown.length} הסרטונים`} (${mb(shown.reduce((s, v) => s + v.bytes, 0))})`;
   mark();
@@ -56,6 +63,15 @@ function renderList() {
 function mark() {
   const on = !phone.matches || document.body.classList.contains('watching');
   for (const li of $('grid').children) li.toggleAttribute('aria-current', on && li.dataset.id === current.id);
+  for (const b of $('film').children) b.toggleAttribute('aria-current', b.dataset.v === current.id);
+  roll();
+}
+/* the film strip keeps the current video in its middle */
+function roll(behavior = calm ? 'instant' : 'smooth') {
+  const film = $('film'), b = film.querySelector('[aria-current]');
+  if (!b || !film.offsetWidth) return;
+  const f = film.getBoundingClientRect(), r = b.getBoundingClientRect();
+  film.scrollBy({ left: r.x + r.width / 2 - f.x - f.width / 2, behavior });
 }
 
 /* a silent preview while the pointer rests on a card */
@@ -122,7 +138,8 @@ function show(v, play = true, dir = 0, from = 0) {
   tries = stalls = 0;
   video.src = ahead.get(v.id) || watch(v);
   if (play) waiting(true); else waiting(false);
-  fx.flipTitle($('title'), v.title);
+  fx.flipTitle($('title'), v.title); fx.flipTitle($('label'), v.title);
+  $('more').setAttribute('aria-label', `${v.title}, פרטים ועוד סרטונים`);
   $('text').textContent = v.text;
   $('len').textContent = secs(v);
   $('price').textContent = `${v.credits} קרדיטים, כ-${v.usd.toFixed(2)}$`;
@@ -156,7 +173,7 @@ function open(v, dir = Math.sign(shown.indexOf(v) - shown.indexOf(current)), fro
   } else history.replaceState(history.state, '', `#${v.id}`);
   const opening = phone.matches && !wasOpen;
   show(v, true, opening ? 0 : dir, from);
-  if (opening) fx.grow(stage, cardOf(v));
+  if (opening) { sheet(false); fx.grow(stage, cardOf(v)); teach(); }
   if (opening) $('close').focus({ focusVisible: false, preventScroll: true });
 }
 
@@ -174,6 +191,7 @@ function shut() {
   fx.shrink(stage, cardOf(current), () => {
     closing = false;
     document.body.classList.remove('watching');
+    sheet(false);
     mark();
     cardOf(current)?.firstElementChild.focus({ preventScroll: true });
   });
@@ -197,6 +215,7 @@ video.onplay = video.onpause = () => {
 video.onvolumechange = () => {
   icon($('mute'), video.muted ? 'mute' : 'sound');
   $('mute').setAttribute('aria-label', video.muted ? 'הפעלת סאונד' : 'השתקה');
+  $('mute').classList.toggle('off', video.muted);
   $('unmute').hidden = !video.muted;
 };
 video.ontimeupdate = () => {
@@ -253,7 +272,7 @@ function full() {
 }
 $('full').onclick = $('big').onclick = full;
 $('tap').ondblclick = () => { if (matchMedia('(hover:hover)').matches) full(); };
-let pausedAt = 0, touchedAt = 0;
+
 video.addEventListener('pause', () => pausedAt = performance.now());
 addEventListener('pointerdown', () => touchedAt = performance.now(), true);
 video.addEventListener('webkitendfullscreen', () => {      // iPhone pauses on the way out, sometimes twice; carry on where it was
@@ -262,42 +281,102 @@ video.addEventListener('webkitendfullscreen', () => {      // iPhone pauses on t
   for (const ms of [650, 1100, 1700]) setTimeout(() => { if (video.paused && touchedAt < left && document.body.classList.contains('watching')) start(); }, ms);
 });
 let idle;
-const awake = () => { $('screen').classList.remove('idle'); clearTimeout(idle); if (filled()) idle = setTimeout(() => { if (!video.paused) $('screen').classList.add('idle'); }, 2500); };
+const rest = () => { if (!video.paused) $('screen').classList.add('idle'); };
+const awake = () => { $('screen').classList.remove('idle'); clearTimeout(idle); if (filled() || !phone.matches) idle = setTimeout(rest, 2500); };
 $('screen').addEventListener('pointermove', awake);
+$('screen').addEventListener('pointerleave', () => { if (!phone.matches && !filled()) rest(); });
+for (const t of ['play', 'pause']) video.addEventListener(t, () => awake());
 for (const t of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(t, () => { if (!nativeEl()) fill(false); });
 $('close').onclick = () => filled() ? full() : leave();
 $('next').onclick = () => step(1);
 $('prev').onclick = () => step(-1);
 $('playall').onclick = () => { wantSound = true; open(shown[0]); };
 
-/* swipe up or down on the phone: the video follows the finger. A plain tap plays or pauses */
-let y0 = null, swiped = false, deg = 0;
-stage.addEventListener('pointerdown', e => { y0 = e.target.id === 'seek' || !phone.matches ? null : e.clientY; swiped = false; });
-stage.addEventListener('pointermove', e => {
-  if (y0 === null) return;
-  const d = e.clientY - y0;
-  if (Math.abs(d) > 10) { swiped = true; if (!calm) deg = fx.drag(d, poster(near(d < 0 ? 1 : -1))); }
+/* ---------- the phone's details panel ---------- */
+/* --open is how far it is pulled up. The video, the dock and the panel are all placed from it, so they never overlap */
+const info = $('info'), flat = matchMedia('(max-height:500px) and (orientation:landscape)');
+let opened = false;
+const pull = px => stage.style.setProperty('--open', `${px}px`);
+function sheet(on) {
+  opened = on && phone.matches && !flat.matches;
+  info.classList.toggle('long', info.scrollHeight > info.clientHeight + 1);
+  pull(opened ? info.offsetHeight : 0);
+  stage.classList.toggle('opened', opened);
+  $('more').setAttribute('aria-expanded', opened);
+  info.inert = phone.matches && !flat.matches && !opened;
+  if (opened) roll('instant');
+}
+$('more').onclick = () => sheet(!opened);
+new ResizeObserver(() => { if (opened) sheet(true); }).observe(info);
+flat.addEventListener('change', () => sheet(false));
+let taught = localStorage.swiped;
+function teach() {                // the first time only
+  if (taught) return;
+  taught = localStorage.swiped = '1';
+  const at = touchedAt;
+  setTimeout(() => { if (touchedAt === at && document.body.classList.contains('watching')) fx.hint(poster(near(1))); }, 1800);
+}
+
+/* ---------- moving between videos ---------- */
+/* On the video: a swipe up, down or sideways turns the cube with the finger, and a tap plays or pauses.
+   On the dock and the panel: the finger pulls the details up or down */
+let hold = null, swiped = false;
+const forward = h => h.sideways ? h.d > 0 : h.d < 0;     // right to left: the next one waits on the left
+stage.addEventListener('pointerdown', e => {
+  swiped = false;
+  hold = e.target.id === 'seek' || !e.isPrimary || !(phone.matches || filled()) ? null
+    : { x: e.clientX, y: e.clientY, t: performance.now(), d: 0, deg: 0, panel: !filled() && !!e.target.closest('.bar,.info,.close'), was: opened ? info.offsetHeight : 0 };
+  if (hold?.panel && flat.matches) hold = null;
 });
-const drop = () => { y0 = null; deg = 0; setTimeout(() => swiped = false, 50); };
-stage.addEventListener('pointercancel', () => { if (deg) fx.letGo(deg); drop(); });
-stage.addEventListener('pointerup', e => {
-  if (y0 === null) return;
-  const d = e.clientY - y0, from = deg;
-  drop();
-  if (Math.abs(d) > 60) { swiped = true; step(d < 0 ? 1 : -1, from); }
-  else if (from) fx.letGo(from);
+stage.addEventListener('pointermove', e => {
+  if (!hold) return;
+  const dx = e.clientX - hold.x, dy = e.clientY - hold.y;
+  if (!swiped) {
+    if (Math.max(Math.abs(dx), Math.abs(dy)) <= 10) return;
+    swiped = true;
+    hold.sideways = !hold.panel && Math.abs(dx) > Math.abs(dy);
+  }
+  hold.d = hold.sideways ? dx : dy;
+  if (hold.panel) {
+    const max = info.offsetHeight, px = hold.was - dy;
+    stage.classList.add('sliding');
+    pull(px > max ? max + (px - max) * .2 : Math.max(0, px));
+  } else if (!calm) hold.deg = fx.drag(hold.d, poster(near(forward(hold) ? 1 : -1)), hold.sideways);
+});
+const drop = () => { const h = hold; hold = null; stage.classList.remove('sliding'); setTimeout(() => swiped = false, 50); return h; };
+stage.addEventListener('pointercancel', () => { const h = hold && drop(); if (h?.deg) fx.letGo(h.deg); if (h?.panel) sheet(opened); });
+stage.addEventListener('pointerup', () => {
+  if (!hold) return;
+  const moved = swiped, h = drop();
+  if (!moved) return;
+  const far = Math.abs(h.d), flick = far > 24 && far / (performance.now() - h.t) > .4;
+  if (h.panel) sheet(far > 70 || flick ? h.d < 0 : opened);
+  else if (far > 60 || flick) step(forward(h) ? 1 : -1, h.deg);
+  else if (h.deg) fx.letGo(h.deg);
 });
 stage.addEventListener('click', e => { if (swiped) { e.stopPropagation(); e.preventDefault(); } }, true);
-$('tap').onclick = toggle;
+$('tap').onclick = () => opened ? sheet(false) : toggle();
+
+/* mouse wheel and trackpad, wherever the video has the whole window: one turn for each push */
+let wheeled = 0, turned = 0;
+stage.addEventListener('wheel', e => {
+  if (!filled() && !document.body.classList.contains('watching') || e.target.closest('.info')) return;
+  const now = performance.now(), d = Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : -e.deltaX;
+  const fresh = now - wheeled > 160 || (now - turned > 900 && Math.abs(d) > 30);
+  wheeled = now;
+  if (fresh && Math.abs(d) > 3 && now - turned > 450) { turned = now; step(Math.sign(d)); }
+}, { passive: true });
 
 addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey || /INPUT|SELECT/.test(e.target.tagName)) return;
   if (e.key === ' ' && !/^(A|BUTTON)$/.test(e.target.tagName)) { e.preventDefault(); toggle(); }
   else if (e.key === 'j' || e.key === 'ArrowLeft') step(1);
   else if (e.key === 'k' || e.key === 'ArrowRight') step(-1);
+  else if (/^Arrow(Up|Down)$/.test(e.key) && (filled() || document.body.classList.contains('watching'))) { e.preventDefault(); step(e.key === 'ArrowDown' ? 1 : -1); }
   else if (e.key === 'f') full();
   else if (e.key === 'm') setSound(video.muted);
   else if (e.key === 'Escape' && filled()) full();
+  else if (e.key === 'Escape' && opened) sheet(false);
   else if (e.key === 'Escape' && document.body.classList.contains('watching')) leave();
 });
 addEventListener('popstate', () => {
@@ -312,6 +391,7 @@ addEventListener('popstate', () => {
 phone.addEventListener('change', () => {
   if (!phone.matches) { document.body.classList.remove('watching'); for (const el of outside) el.inert = false; }
   else if (!document.body.classList.contains('watching')) video.pause();
+  sheet(false);
   renderList();
 });
 
@@ -421,6 +501,7 @@ renderList();
 const seg = document.querySelector('.seg');
 fx.slidePill(seg);
 new ResizeObserver(() => fx.slidePill(seg)).observe(seg);
+sheet(false);
 const linked = VIDEOS.find(v => `#${v.id}` === location.hash);
 if (linked && phone.matches) { history.replaceState(null, '', location.pathname); open(linked); }
 else show(linked || VIDEOS.find(v => v.id === FEATURED), !phone.matches && !calm);
